@@ -1,1 +1,25 @@
-{"dependencies":{"bcryptjs":"^3.0.3","express":"^5.2.1","jsonwebtoken":"^9.1.3"},"description":"Interactive coding career roadmaps for CS students — static frontend + Node/Express API with SQLite","engines":{"node":">=22.5"},"name":"padhlo","private":true,"scripts":{"check":"node --check script.js && node --check data.js && node --check server/server.js && node --check server/db.js && node --check server/auth.js","start":"node server/server.js","test":"node --test tests/data.test.js tests/site.test.js tests/smoke.test.js tests/api.test.js"},"version":"1.0.0"}
+{
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "express": "^5.2.1",
+    "pg": "^8.23.1"
+  },
+  "description": "Interactive coding career roadmaps for CS students \u2014 vanilla JS frontend + Node/Express API (SQLite locally, PostgreSQL in production)",
+  "engines": {
+    "node": ">=22.5"
+  },
+  "name": "padhlo",
+  "private": true,
+  "scripts": {
+    "check": "node --check script.js && node --check data.js && node --check server/server.js && node --check server/db.js && node --check server/auth.js && node --check server/email.js && node --check server/observability.js && node --check scripts/backup-db.js && node --check scripts/restore-db.js && node --check scripts/backup-postgres.js && node --check scripts/restore-postgres.js && node --check scripts/migrate.js && node --check scripts/check-links.js",
+    "start": "node server/server.js",
+    "test": "node --test tests/data.test.js tests/site.test.js tests/smoke.test.js tests/api.test.js tests/free-stack.test.js tests/postgres.integration.test.js",
+    "backup": "node scripts/backup-db.js",
+    "restore": "node scripts/restore-db.js",
+    "check:links": "node scripts/check-links.js",
+    "migrate": "node scripts/migrate.js",
+    "backup:pg": "node scripts/backup-postgres.js",
+    "restore:pg": "node scripts/restore-postgres.js"
+  },
+  "version": "1.0.0"
+}

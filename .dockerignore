@@ -1,0 +1,15 @@
+.git
+.github
+node_modules
+data
+.env
+*.log
+tests
+docs
+README.md
+backups
+backups
+*.db
+*.dump
+.env.*
+!.env.example

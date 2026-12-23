@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /profile
+Disallow: /settings
+Disallow: /journey
+Disallow: /forgot-password
+Disallow: /reset-password
+Disallow: /verify-email

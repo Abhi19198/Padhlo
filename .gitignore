@@ -4,3 +4,13 @@ node_modules/
 # SQLite database (created at runtime) and local secrets — never commit.
 data/
 .env
+backups/
+.env.*
+!.env.example
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.dump
+*.pre-restore-*
+coverage/

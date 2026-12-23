@@ -41,9 +41,16 @@ test('no hard-coded credentials anywhere in the shipped code', () => {
 
 test('localStorage keys use the padhlo_ prefix; no plain-text password store', () => {
   assert.ok(!/\bcc_/.test(js), 'script.js still uses cc_ localStorage keys');
-  for (const k of ['padhlo_user', 'padhlo_visited', 'padhlo_token']) {
+  for (const k of ['padhlo_visited', 'padhlo_completed_topics', 'padhlo_quiz_result']) {
     assert.ok(js.includes(k), `script.js missing ${k}`);
   }
+  // Sprint 2: the session token must never be written to localStorage.
+  // Legacy keys may only be removed during one-time cleanup.
+  assert.ok(!js.includes("localStorage.setItem('padhlo_token'"), 'session token stored in localStorage');
+  assert.ok(!js.includes("localStorage.getItem('padhlo_token'"), 'session token read from localStorage');
+  assert.ok(js.includes("localStorage.removeItem('padhlo_token')"), 'legacy token cleanup missing');
+  assert.ok(js.includes("credentials: 'same-origin'"), 'cookie credentials missing');
+  assert.ok(js.includes('X-CSRF-Token'), 'CSRF header missing');
   // The old demo login stored passwords in plain text under padhlo_users.
   // The only remaining mention must be the one-time cleanup removal.
   assert.ok(!js.includes("localStorage.setItem('padhlo_users'"), 'script.js still writes the plain-text password store');
@@ -73,9 +80,11 @@ test('fonts referenced in CSS are loaded in index.html', () => {
   }
 });
 
-test('logo link is relative (works under a GitHub Pages subpath)', () => {
-  assert.ok(!html.includes('href="/"'), 'logo still links to site root /');
-  assert.ok(html.includes('href="./"'), 'logo does not link to ./');
+test('clean root routes are used for shareable roadmap/page URLs', () => {
+  assert.ok(html.includes('href="/"'), 'logo does not link to /');
+  assert.ok(html.includes('href="/journey"'), 'journey clean route missing');
+  assert.ok(js.includes('/roadmaps/'), 'roadmap clean route missing');
+  assert.ok(js.includes('legacySkill'), 'legacy ?skill= compatibility missing');
 });
 
 test('README documents how to run and test', () => {
@@ -84,13 +93,110 @@ test('README documents how to run and test', () => {
   assert.ok(readme.includes('npm test'));
 });
 
-test('CI workflow is documented in the README (workflow file itself cannot be pushed by automation)', () => {
-  // The GitHub App lacks the Workflows permission, so .github/workflows/ci.yml
-  // returns 403 when pushed via the API; the README carries the exact YAML
-  // to add it manually. See README "CI".
-  assert.ok(!exists('.github/workflows/ci.yml') || read('.github/workflows/ci.yml').includes('npm test'));
-  const readme = read('README.md');
-  assert.ok(readme.includes('actions/checkout@v4'), 'README missing CI workflow YAML');
-  assert.ok(readme.includes('npm test'), 'README CI section missing npm test');
-  assert.ok(readme.includes('403'), 'README does not explain why CI is not live');
+test('CI workflow runs syntax check and tests on Node 22', () => {
+  assert.ok(exists('.github/workflows/ci.yml'), 'CI workflow file missing');
+  const ci = read('.github/workflows/ci.yml');
+  assert.ok(ci.includes('actions/checkout@v4'));
+  assert.ok(ci.includes('node-version: "22"'), 'CI must use Node 22 for node:sqlite');
+  assert.ok(ci.includes('npm run check'));
+  assert.ok(ci.includes('npm test'));
+});
+
+test('core learning loop hooks exist (checklist, saved quiz, guest merge)', () => {
+  for (const k of ['padhlo_completed_topics', 'padhlo_quiz_result']) {
+    assert.ok(js.includes(k), `script.js missing ${k}`);
+  }
+  assert.ok(js.includes('topic-checkbox'), 'roadmap topic checklist missing');
+  assert.ok(js.includes('/api/quiz-attempts'), 'quiz saving missing');
+  assert.ok(js.includes('/api/me/progress/merge'), 'guest progress merge missing');
+  assert.ok(js.includes('Continue Learning'), 'continue learning missing');
+  assert.ok(!js.includes('74% LOAD'), 'fake load metric still present');
+  assert.ok(html.includes('nav-toggle'), 'mobile nav toggle missing');
+  for (const cls of ['topic-check', 'progress-track', 'continue-card', 'nav-toggle']) {
+    assert.ok(css.includes(`.${cls}`), `style.css missing .${cls}`);
+  }
+});
+
+
+test('account trust UI hooks exist (profile, recovery, legal pages)', () => {
+  for (const text of [
+    'renderProfilePage', 'renderForgotPasswordPage', 'renderResetPasswordPage',
+    'renderVerifyEmailPage', 'renderLegalPage', 'Forgot password?',
+    'Confirm password', 'Download my data', 'Delete my account',
+    '/api/auth/forgot-password', '/api/auth/reset-password',
+    '/api/auth/verify-email', '/api/me/export',
+  ]) {
+    assert.ok(js.includes(text), `script.js missing ${text}`);
+  }
+  assert.ok(html.includes('href="/privacy"'), 'privacy footer link missing');
+  assert.ok(html.includes('href="/terms"'), 'terms footer link missing');
+  for (const cls of ['account-page', 'account-card', 'password-field', 'form-status', 'danger-card']) {
+    assert.ok(css.includes(`.${cls}`), `style.css missing .${cls}`);
+  }
+});
+
+test('Sprint 3 accessibility, SEO and deployment files exist', () => {
+  for (const file of [
+    'favicon.svg', 'og-image.svg', 'robots.txt', 'site.webmanifest',
+    '.env.example', 'Dockerfile', '.dockerignore',
+    'scripts/backup-db.js', 'scripts/restore-db.js', 'scripts/check-links.js',
+  ]) {
+    assert.ok(exists(file), `${file} missing`);
+  }
+  for (const text of [
+    'skip-link', 'connection-status', 'aria-controls="search-results"',
+    'property="og:image"', 'name="twitter:card"', 'rel="manifest"',
+  ]) {
+    assert.ok(html.includes(text), `index.html missing ${text}`);
+  }
+  for (const text of [
+    'activateModal', 'prefersReducedMotion', 'searchRoadmaps',
+    'difficulty-filter', 'aria-activedescendant', 'resourceTags',
+    'lastReviewedAt', 'initConnectionStatus',
+  ]) {
+    assert.ok(js.includes(text), `script.js missing ${text}`);
+  }
+  for (const text of [
+    '@media (max-width: 860px)', '@media (max-width: 480px)',
+    '@media (prefers-reduced-motion: reduce)', '.skip-link',
+    '.roadmap-toolbar', '.detail-resource-grid', ':focus-visible',
+  ]) {
+    assert.ok(css.includes(text), `style.css missing ${text}`);
+  }
+  const env = read('.env.example');
+  assert.ok(env.includes('FREE-ONLY RULE'), '.env.example missing free-only rule');
+  assert.ok(env.includes('PADHLO_TRUST_PROXY'), '.env.example missing trust proxy');
+  assert.ok(!/PADHLO_SMTP_PASSWORD=\S+/.test(env), '.env.example contains a real-looking secret');
+  const dockerfile = read('Dockerfile');
+  assert.ok(dockerfile.includes('USER node'), 'Dockerfile must run as non-root');
+  assert.ok(dockerfile.includes('/api/health/ready'), 'Dockerfile healthcheck missing');
+});
+
+test('Sprint 5 feedback, bookmarks and beta checklist hooks exist', () => {
+  for (const text of [
+    'padhlo_bookmarks', 'renderFeedbackModal', 'renderFeedbackPage',
+    '/api/feedback', '/api/me/bookmarks', 'Saved for Later',
+    'Report link', 'Estimated time:', 'Practice task:', 'Done when:',
+  ]) {
+    assert.ok(js.includes(text), `script.js missing ${text}`);
+  }
+  assert.ok(html.includes('href="/feedback"'), 'feedback footer link missing');
+  for (const cls of ['topic-guidance', 'bookmark-btn', 'resource-card-wrap', 'feedback-form', 'saved-item']) {
+    assert.ok(css.includes(`.${cls}`), `style.css missing .${cls}`);
+  }
+  assert.ok(exists('docs/BETA_CHECKLIST.md'), 'beta checklist missing');
+  const beta = read('docs/BETA_CHECKLIST.md');
+  for (const text of ['no card', '10–20 student', 'Success metrics', 'cold start', 'rollback']) {
+    assert.ok(beta.toLowerCase().includes(text.toLowerCase()), `beta checklist missing ${text}`);
+  }
+});
+
+test('QA: no inline event handlers; account tokens are scrubbed from the URL', () => {
+  assert.ok(!js.includes('onclick='), 'inline onclick requires unsafe-inline CSP');
+  assert.ok(!js.includes('onerror='), 'inline onerror requires unsafe-inline CSP');
+  assert.ok(js.includes("data-action=\"open-quiz\""));
+  assert.ok(js.includes("window.history.replaceState({}, '', '/reset-password')"));
+  assert.ok(js.includes("window.history.replaceState({}, '', '/verify-email')"));
+  assert.ok(js.includes('pageUrl: window.location.pathname'));
+  assert.ok(!js.includes('pageUrl: window.location.pathname + window.location.search'));
 });

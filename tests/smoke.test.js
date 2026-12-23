@@ -74,9 +74,10 @@ test('clicking a skill card renders its detail page', { skip: !JSDOM }, (t) => {
   window.document.querySelector('.skill-card[data-id="ai-ml"]').click();
   const text = window.document.querySelector('#app').textContent;
   assert.ok(text.includes('AI & Machine Learning'), 'detail title missing');
-  assert.ok(text.includes('STRATEGIC LEARNING VECTOR'), 'roadmap missing');
+  assert.ok(text.includes('Your Learning Roadmap'), 'roadmap missing');
+  assert.equal(window.document.querySelectorAll('.topic-checkbox').length, 3, 'topic checklist missing');
   assert.ok(text.includes('Expert Tip:'), 'expert tip missing');
-  assert.equal(window.location.search, '?skill=ai-ml');
+  assert.equal(window.location.pathname, '/roadmaps/ai-ml');
 });
 
 test('unknown ?skill= id falls back to the home page', { skip: !JSDOM }, (t) => {
@@ -122,4 +123,121 @@ test('journey page renders with zero progress for a new visitor', { skip: !JSDOM
   const text = window.document.querySelector('#app').textContent;
   assert.ok(text.includes('My Journey'));
   assert.ok(text.includes('0%'), 'expected 0% progress for a fresh visitor');
+});
+
+test('completing a topic updates real progress and persists locally', { skip: !JSDOM }, (t) => {
+  const { dom, window } = boot();
+  t.after(() => dom.window.close());
+  window.AppEngine.navigateTo('web-development');
+  const box = window.document.querySelector('.topic-checkbox');
+  box.checked = true;
+  box.dispatchEvent(new window.Event('change', { bubbles: true }));
+  const text = window.document.querySelector('#roadmap-progress-text').textContent;
+  assert.ok(text.includes('1 of 3'), `expected 1 of 3, got: ${text}`);
+  assert.ok(window.localStorage.getItem('padhlo_completed_topics').includes('web-development-basics'));
+  window.AppEngine.navigateTo(null, 'journey');
+  const journey = window.document.querySelector('#app').textContent;
+  assert.ok(journey.includes('Continue Learning'), 'continue learning missing');
+  assert.ok(journey.includes('Topics Completed'));
+});
+
+test('quiz name is escaped, not injected as HTML', { skip: !JSDOM }, (t) => {
+  const { dom, window } = boot();
+  t.after(() => dom.window.close());
+  const container = window.document.createElement('div');
+  window.document.body.appendChild(container);
+  window.AppEngine.showQuizResult(container, ['design', 'web'], '<img src=x onerror=alert(1)>', () => {});
+  assert.equal(container.querySelector('img'), null, 'quiz name injected as HTML');
+  assert.ok(container.textContent.includes('<img'), 'escaped name should show as text');
+  const saved = JSON.parse(window.localStorage.getItem('padhlo_quiz_result'));
+  assert.equal(saved.recommendedRoadmapId, 'web-development');
+});
+
+
+test('privacy, terms, forgot-password and profile pages render', { skip: !JSDOM }, (t) => {
+  const { dom, window, errors } = boot('http://localhost/privacy');
+  t.after(() => dom.window.close());
+  assert.deepEqual(errors, [], `JS errors on load: ${errors}`);
+  assert.ok(window.document.querySelector('#app').textContent.includes('Privacy Policy'));
+  window.AppEngine.navigateTo(null, 'terms');
+  assert.ok(window.document.querySelector('#app').textContent.includes('Terms of Use'));
+  window.AppEngine.navigateTo(null, 'forgot-password');
+  assert.ok(window.document.querySelector('#app').textContent.includes('Forgot password'));
+  assert.ok(window.document.querySelector('#forgot-email'));
+  window.AppEngine.navigateTo(null, 'profile');
+  assert.ok(window.document.querySelector('#app').textContent.includes('Log in to view your profile'));
+  assert.equal(window.localStorage.getItem('padhlo_token'), null);
+});
+
+test('clean roadmap route and legacy query route both render detail', { skip: !JSDOM }, (t) => {
+  const clean = boot('http://localhost/roadmaps/web-development');
+  t.after(() => clean.window.close());
+  assert.ok(clean.window.document.querySelector('#app').textContent.includes('Web Development'));
+  assert.equal(clean.window.document.title, 'Web Development Roadmap — Padhlo');
+
+  const legacy = boot('http://localhost/?skill=ai-ml');
+  t.after(() => legacy.window.close());
+  assert.equal(legacy.window.location.pathname, '/roadmaps/ai-ml');
+  assert.ok(legacy.window.document.querySelector('#app').textContent.includes('AI & Machine Learning'));
+});
+
+test('search covers topics/resources and difficulty filter narrows cards', { skip: !JSDOM }, (t) => {
+  const { dom, window } = boot();
+  t.after(() => dom.window.close());
+  const topicResults = window.AppEngine.searchRoadmaps('semantic html');
+  // Topic text search is field-based; use a known roadmap topic phrase too.
+  const frameworkResults = window.AppEngine.searchRoadmaps('frontend frameworks');
+  assert.ok(frameworkResults.some((r) => r.skill.id === 'web-development' && r.matchType === 'Topic'));
+  const resourceResults = window.AppEngine.searchRoadmaps('CodeWithHarry');
+  assert.ok(resourceResults.some((r) => r.skill.id === 'web-development' && r.matchType === 'Channel'));
+  const projectResults = window.AppEngine.searchRoadmaps('expense tracker');
+  assert.ok(projectResults.some((r) => r.skill.id === 'app-development' && r.matchType === 'Project'));
+  assert.ok(Array.isArray(topicResults));
+
+  const filter = window.document.getElementById('difficulty-filter');
+  filter.value = 'Beginner Friendly';
+  filter.dispatchEvent(new window.Event('change', { bubbles: true }));
+  const cards = [...window.document.querySelectorAll('.skill-card[data-id]')];
+  assert.ok(cards.length >= 1 && cards.length < 10);
+  assert.ok(cards.every((card) => card.dataset.difficulty === 'Beginner Friendly'));
+  assert.ok(cards.every((card) => card.tagName === 'A'));
+});
+
+test('auth modal traps Escape and returns focus to the opener', { skip: !JSDOM }, async (t) => {
+  const { dom, window } = boot();
+  t.after(() => dom.window.close());
+  const opener = window.document.getElementById('btn-login-trigger');
+  opener.focus();
+  window.AppEngine.renderAuthModal('login');
+  await new Promise((resolve) => window.requestAnimationFrame(resolve));
+  const modal = window.document.querySelector('.modal-overlay');
+  assert.ok(modal, 'auth modal missing');
+  assert.equal(modal.querySelector('[role="dialog"]').getAttribute('aria-modal'), 'true');
+  window.document.dispatchEvent(new window.KeyboardEvent('keydown', {
+    key: 'Escape', bubbles: true, cancelable: true,
+  }));
+  assert.equal(window.document.querySelector('.modal-overlay'), null, 'Escape did not close modal');
+  assert.equal(window.document.activeElement, opener, 'focus did not return to opener');
+});
+
+test('roadmap detail shows topic guidance, resource tags, bookmarks and feedback', { skip: !JSDOM }, (t) => {
+  const { dom, window } = boot('http://localhost/roadmaps/web-development');
+  t.after(() => dom.window.close());
+  const text = window.document.querySelector('#app').textContent;
+  for (const expected of ['Estimated time:', 'Before you start:', 'Outcome:', 'Practice task:', 'Done when:']) {
+    assert.ok(text.includes(expected), `detail missing ${expected}`);
+  }
+  assert.ok(text.includes('Hindi'), 'known Hindi tag missing');
+  assert.ok(text.includes('Free'), 'known Free tag missing');
+  const bookmark = window.document.querySelector('[data-bookmark-id="roadmap:web-development"]');
+  assert.ok(bookmark, 'roadmap bookmark button missing');
+  bookmark.click();
+  assert.ok(window.localStorage.getItem('padhlo_bookmarks').includes('roadmap:web-development'));
+  assert.equal(bookmark.getAttribute('aria-pressed'), 'true');
+  window.AppEngine.navigateTo(null, 'journey');
+  assert.ok(window.document.querySelector('#app').textContent.includes('Saved for Later'));
+  assert.ok(window.document.querySelector('#app').textContent.includes('Web Development roadmap'));
+  window.AppEngine.navigateTo(null, 'feedback');
+  assert.ok(window.document.querySelector('#feedback-form'), 'feedback form missing');
+  assert.ok(window.document.querySelector('#feedback-message'));
 });

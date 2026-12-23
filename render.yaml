@@ -1,0 +1,54 @@
+# Padhlo free-stack blueprint: Render Free web service + Neon Free
+# PostgreSQL + Brevo Free email.
+#
+# FREE-ONLY: keep plan: free. Do not add a paid instance, paid disk,
+# paid database, custom domain, or card step without owner approval.
+# Render Free sleeps after inactivity and has no persistent disk, which is
+# why production data must live in Neon, never in a local SQLite file.
+#
+# Owner-only setup (not done by this file): create/verify Render, Neon and
+# Brevo free accounts, authorize GitHub, verify the Brevo sender, paste the
+# secret values below into Render, and approve the first deploy.
+services:
+  - type: web
+    name: padhlo
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm ci
+    startCommand: npm run migrate && npm start
+    healthCheckPath: /api/health/ready
+    autoDeploy: false
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0
+      # Render provides PORT automatically; the app binds to it.
+      - key: PADHLO_TRUST_PROXY
+        value: "1"
+      - key: PADHLO_COOKIE_SECURE
+        value: "1"
+      - key: PADHLO_LOG
+        value: "1"
+      - key: PADHLO_AUTH_RATE_LIMIT
+        value: "30"
+      # Neon PostgreSQL connection string (secret; entered by owner only).
+      - key: DATABASE_URL
+        sync: false
+      # Brevo transactional email (free tier; verify sender + limits first).
+      - key: EMAIL_TRANSPORT
+        value: brevo
+      - key: BREVO_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: EMAIL_FROM_NAME
+        value: Padhlo
+      # Public Render URL, e.g. https://padhlo.onrender.com — set after the
+      # service name/URL is known; used in verification/reset links.
+      - key: APP_BASE_URL
+        sync: false
+      # Optional free Sentry Developer project; leave empty to disable.
+      - key: SENTRY_DSN
+        sync: false
